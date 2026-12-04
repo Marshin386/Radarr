@@ -2068,7 +2068,7 @@
   "UpgradeDestination": "Upgrade Destination",
   "UpgradeDestinationHelpText": "Existing, writable folder. New downloads are stored here using the current Library Structure, including a first file and a file imported after the current one was deleted. The movie path is changed to match.",
   "KeepOriginalFile": "Keep Original File",
-  "KeepOriginalFileHelpText": "Leave the existing file on disk and stop tracking it. Radarr follows the new file at the destination. A later disk scan does not import the kept file.",
+  "KeepOriginalFileHelpText": "Leave the existing file on disk and stop tracking it when that file is outside the Upgrade Destination. A file that is still inside the Upgrade Destination is replaced. Radarr follows the new file. A later disk scan does not import a kept file.",
   "UpgradesAllowedHelpText": "If disabled qualities will not be upgraded",
   "Uppercase": "Uppercase",
   "Uptime": "Uptime",

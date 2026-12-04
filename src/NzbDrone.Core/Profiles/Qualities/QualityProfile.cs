@@ -29,7 +29,8 @@ namespace NzbDrone.Core.Profiles.Qualities
         /// <summary>
         /// When an upgrade is moved to <see cref="UpgradeDestination"/>, leave the previous
         /// file on disk and stop tracking it. Ignored unless upgrades are allowed and the
-        /// upgraded file is moved to a designated location.
+        /// upgraded file is moved to a designated location. Also ignored when the existing
+        /// file is still inside that destination, so the upgrade replaces it there.
         /// </summary>
         public bool KeepOriginalFile { get; set; }
 

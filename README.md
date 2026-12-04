@@ -23,7 +23,7 @@ Each root folder can use one of three layouts:
 When **Upgrades Allowed** is checked on a quality profile, **Upgraded File** chooses where the new file goes:
 
 - **Replace in current location** (default): the upgrade replaces the file in the movie's current folder, the same as official Radarr.
-- **Move to designated location**: the upgrade is stored under a chosen **Upgrade Destination** folder using the current Library Structure, and the movie path is updated to match. **Keep Original File** (off by default, only shown for this choice) leaves the previous file on disk and stops tracking it. Radarr follows the new file.
+- **Move to designated location**: the upgrade is stored under a chosen **Upgrade Destination** folder using the current Library Structure, and the movie path is updated to match. **Keep Original File** (off by default, only shown for this choice) leaves the previous file on disk and stops tracking it when that file is already outside the Upgrade Destination, for example under `/movies`. A file that is still inside the Upgrade Destination (`/upgrades`) is replaced, so that folder does not end up with two copies. Radarr follows the new file.
 
 Library import lists files instead of treating each subfolder as one movie. Disk scan and rescan only attach files that parse as that movie. Downloads and renames stay in the movie's folder (the root, for a flat library). Deleting a movie removes that movie's file and sidecars that match its filename, and does not delete a shared directory or other movies' files.
 
