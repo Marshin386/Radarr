@@ -73,7 +73,7 @@ namespace NzbDrone.Core.MediaFiles
                 var movieFilePath = Path.Combine(oldMoviePath, existingFile.RelativePath);
                 var subfolder = rootFolder.GetRelativePath(_diskProvider.GetParentFolder(movieFilePath));
                 string recycleBinPath = null;
-                var keepOriginal = ShouldKeepOriginalFile(localMovie.Movie.QualityProfile);
+                var keepOriginal = ShouldKeepOriginalFile(localMovie.Movie.QualityProfile, movieFilePath);
                 var fileExists = _diskProvider.FileExists(movieFilePath);
 
                 if (keepOriginal)
@@ -153,13 +153,37 @@ namespace NzbDrone.Core.MediaFiles
             return _moviePathBuilder.BuildLibraryPath(movie, profile.UpgradeDestination);
         }
 
-        private static bool ShouldKeepOriginalFile(QualityProfile profile)
+        private static bool ShouldKeepOriginalFile(QualityProfile profile, string existingFilePath)
         {
-            return profile != null &&
-                   profile.KeepOriginalFile &&
-                   profile.UpgradeAllowed &&
-                   profile.UpgradeFilePlacement == UpgradeFilePlacement.MoveToDesignatedLocation &&
-                   profile.UpgradeDestination.IsNotNullOrWhiteSpace();
+            if (profile == null ||
+                !profile.KeepOriginalFile ||
+                !profile.UpgradeAllowed ||
+                profile.UpgradeFilePlacement != UpgradeFilePlacement.MoveToDesignatedLocation ||
+                profile.UpgradeDestination.IsNullOrWhiteSpace())
+            {
+                return false;
+            }
+
+            // The file has not been moved out of the upgrade destination yet.
+            // Keeping it would leave two copies there, the second named with a " (1)" suffix.
+            if (IsInsideFolder(profile.UpgradeDestination, existingFilePath))
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        // Normalized child-of check. "/upgrades" contains "/upgrades/Movie/file.mkv"
+        // and does not contain the sibling "/upgrades-other/file.mkv".
+        private static bool IsInsideFolder(string folder, string path)
+        {
+            if (folder.IsNullOrWhiteSpace() || path.IsNullOrWhiteSpace())
+            {
+                return false;
+            }
+
+            return folder.PathEquals(path) || folder.IsParentPath(path);
         }
 
         private void RemoveMatchingSidecars(string movieFilePath, string subfolder)
