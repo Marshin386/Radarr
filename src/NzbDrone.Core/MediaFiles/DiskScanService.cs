@@ -81,6 +81,11 @@ namespace NzbDrone.Core.MediaFiles
 
         public void Scan(Movie movie)
         {
+            Scan(movie, true);
+        }
+
+        private void Scan(Movie movie, bool reuseFolderListing)
+        {
             var rootFolder = _rootFolderService.GetBestRootFolderPath(movie.Path);
 
             var movieFolderExists = _diskProvider.FolderExists(movie.Path);
@@ -134,7 +139,7 @@ namespace NzbDrone.Core.MediaFiles
             var videoFilesStopwatch = Stopwatch.StartNew();
             var layout = _movieLayoutService.GetLayout(movie);
             var searchSubfolders = layout == MovieFolderLayout.MovieFolder;
-            var filesInFolder = ListFolderOnce(movie.Path, searchSubfolders);
+            var filesInFolder = ListFolderOnce(movie.Path, searchSubfolders, reuseFolderListing);
             var mediaFileList = FilterPaths(movie.Path, filesInFolder.Where(file => MediaFileExtensions.Extensions.Contains(Path.GetExtension(file)))).ToList();
 
             if (layout != MovieFolderLayout.MovieFolder)
@@ -233,16 +238,19 @@ namespace NzbDrone.Core.MediaFiles
             _eventAggregator.PublishEvent(new MovieScannedEvent(movie, possibleExtraFiles));
         }
 
-        private string[] ListFolderOnce(string path, bool allDirectories)
+        private string[] ListFolderOnce(string path, bool allDirectories, bool reuseFolderListing)
         {
-            lock (_listingGate)
+            if (reuseFolderListing)
             {
-                if (_listings.TryGetValue(path, out var cached) &&
-                    cached.Recursive == allDirectories &&
-                    DateTime.UtcNow - cached.Utc < TimeSpan.FromMinutes(2))
+                lock (_listingGate)
                 {
-                    _logger.Trace("Reusing the directory listing for {0}", path);
-                    return cached.Files;
+                    if (_listings.TryGetValue(path, out var cached) &&
+                        cached.Recursive == allDirectories &&
+                        DateTime.UtcNow - cached.Utc < TimeSpan.FromMinutes(2))
+                    {
+                        _logger.Trace("Reusing the directory listing for {0}", path);
+                        return cached.Files;
+                    }
                 }
             }
 
@@ -375,7 +383,12 @@ namespace NzbDrone.Core.MediaFiles
             if (message.MovieId.HasValue)
             {
                 var movie = _movieService.GetMovie(message.MovieId.Value);
-                Scan(movie);
+
+                // Refresh All reuses one listing so a flat library is not read once per movie.
+                // A single-movie rescan has to read the folder now. The cached listing can
+                // predate a file that has just been written, and cleanup would then drop the
+                // old file without importing the new one.
+                Scan(movie, false);
             }
             else
             {
@@ -383,7 +396,7 @@ namespace NzbDrone.Core.MediaFiles
 
                 foreach (var movie in allMovies)
                 {
-                    Scan(movie);
+                    Scan(movie, true);
                 }
             }
         }

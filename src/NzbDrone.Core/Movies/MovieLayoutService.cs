@@ -103,6 +103,21 @@ namespace NzbDrone.Core.Movies
 
                 if (ownedByOthers.Contains(file))
                 {
+                    // Only when debug is on, and only from metadata already loaded, so a refresh
+                    // does not parse or query once per file owned by another movie.
+                    if (_logger.IsDebugEnabled && movie.MovieMetadata is { IsLoaded: true })
+                    {
+                        var title = movie.MovieMetadata.Value?.Title;
+                        var name = Path.GetFileName(file);
+
+                        if (title.IsNotNullOrWhiteSpace() &&
+                            name.IsNotNullOrWhiteSpace() &&
+                            name.Contains(title, StringComparison.OrdinalIgnoreCase))
+                        {
+                            _logger.Debug("Skipping {0}: another movie in {1} already has this file", file, movie.Path);
+                        }
+                    }
+
                     continue;
                 }
 
