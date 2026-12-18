@@ -8,6 +8,7 @@ using NzbDrone.Common.Disk;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Core.Configuration;
 using NzbDrone.Core.MediaFiles;
+using NzbDrone.Core.MediaFiles.Commands;
 using NzbDrone.Core.MediaFiles.Events;
 using NzbDrone.Core.MediaFiles.MovieImport;
 using NzbDrone.Core.Messaging.Events;
@@ -85,6 +86,29 @@ namespace NzbDrone.Core.Test.MediaFiles.DiskScanServiceTests
             Mocker.GetMock<IDiskProvider>()
                   .Setup(s => s.GetFiles(It.IsAny<string>(), true))
                   .Returns(files.ToArray());
+        }
+
+        private void GivenFlatFolder(string shared, string[] files)
+        {
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(disk => disk.FolderExists(shared))
+                  .Returns(true);
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(disk => disk.GetFiles(shared, false))
+                  .Returns(files);
+
+            Mocker.GetMock<IMovieLayoutService>()
+                  .Setup(service => service.GetLayout(It.IsAny<Movie>()))
+                  .Returns(MovieFolderLayout.Flat);
+
+            Mocker.GetMock<IMovieLayoutService>()
+                  .Setup(service => service.SelectVideoFiles(It.IsAny<Movie>(), It.IsAny<List<string>>()))
+                  .Returns((Movie movie, List<string> found) => found);
+
+            Mocker.GetMock<IMovieLayoutService>()
+                  .Setup(service => service.SelectExtraFiles(It.IsAny<Movie>(), It.IsAny<List<string>>(), It.IsAny<IEnumerable<string>>()))
+                  .Returns((Movie movie, List<string> extras, IEnumerable<string> videos) => extras);
         }
 
         [Test]
@@ -570,6 +594,92 @@ namespace NzbDrone.Core.Test.MediaFiles.DiskScanServiceTests
 
             Mocker.GetMock<IDiskProvider>()
                   .Verify(disk => disk.GetFiles(secondRoot, false), Times.Once());
+        }
+
+        [Test]
+        public void should_list_a_shared_folder_once_when_rescanning_every_movie()
+        {
+            var shared = _rootFolder;
+            var first = new Movie { Id = 41, Title = "One", Year = 2001, Path = shared };
+            var second = new Movie { Id = 42, Title = "Two", Year = 2002, Path = shared };
+            var files = new[]
+            {
+                Path.Combine(shared, "One (2001).mkv").AsOsAgnostic(),
+                Path.Combine(shared, "Two (2002).mkv").AsOsAgnostic()
+            };
+
+            GivenFlatFolder(shared, files);
+
+            Mocker.GetMock<IMovieService>()
+                  .Setup(service => service.GetAllMovies())
+                  .Returns(new List<Movie> { first, second });
+
+            Subject.Execute(new RescanMovieCommand());
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Verify(disk => disk.GetFiles(shared, false), Times.Once());
+        }
+
+        [Test]
+        public void should_read_a_flat_folder_again_when_one_movie_is_rescanned()
+        {
+            var shared = _rootFolder;
+            var movie = new Movie { Id = 31, Title = "Example", Year = 2020, Path = shared };
+            var other = new Movie { Id = 32, Title = "Other", Year = 2001, Path = shared };
+            var earlier = Path.Combine(shared, "Other (2001).mkv").AsOsAgnostic();
+            var arrived = Path.Combine(shared, "Example_2020.mkv").AsOsAgnostic();
+            var listings = 0;
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(disk => disk.FolderExists(shared))
+                  .Returns(true);
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(disk => disk.GetFiles(shared, false))
+                  .Returns(() =>
+                  {
+                      listings++;
+                      return listings == 1 ? new[] { earlier } : new[] { earlier, arrived };
+                  });
+
+            Mocker.GetMock<IMovieLayoutService>()
+                  .Setup(service => service.GetLayout(It.IsAny<Movie>()))
+                  .Returns(MovieFolderLayout.Flat);
+
+            Mocker.GetMock<IMovieLayoutService>()
+                  .Setup(service => service.SelectVideoFiles(It.IsAny<Movie>(), It.IsAny<List<string>>()))
+                  .Returns((Movie scanned, List<string> found) => found);
+
+            Mocker.GetMock<IMovieLayoutService>()
+                  .Setup(service => service.SelectExtraFiles(It.IsAny<Movie>(), It.IsAny<List<string>>(), It.IsAny<IEnumerable<string>>()))
+                  .Returns((Movie scanned, List<string> extras, IEnumerable<string> videos) => extras);
+
+            Mocker.GetMock<IMediaFileService>()
+                  .Setup(service => service.GetFilesByMovie(movie.Id))
+                  .Returns(new List<MovieFile>
+                  {
+                      new MovieFile { RelativePath = "Example_2020.mp4" }
+                  });
+
+            Mocker.GetMock<IMovieService>()
+                  .Setup(service => service.GetMovie(movie.Id))
+                  .Returns(movie);
+
+            Subject.Scan(movie);
+            Subject.Execute(new RescanMovieCommand(movie.Id));
+            Subject.Scan(other);
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Verify(disk => disk.GetFiles(shared, false), Times.Exactly(2));
+
+            Mocker.GetMock<IMakeImportDecision>()
+                  .Verify(decision => decision.GetImportDecisions(It.Is<List<string>>(files => files.Contains(arrived)), movie, false), Times.Once());
+
+            Mocker.GetMock<IMakeImportDecision>()
+                  .Verify(decision => decision.GetImportDecisions(It.Is<List<string>>(files => files.Contains(arrived)), other, false), Times.Once());
+
+            Mocker.GetMock<IMediaFileTableCleanupService>()
+                  .Verify(cleanup => cleanup.Clean(movie, It.Is<List<string>>(files => files.Contains(arrived))), Times.Once());
         }
     }
 }

@@ -102,6 +102,25 @@ namespace NzbDrone.Core.Test.MovieTests
         }
 
         [Test]
+        public void should_skip_a_file_another_movie_already_owns_even_when_the_name_matches()
+        {
+            var nocturnalFile = Path.Combine(_root, "Nocturnal Animals (2016).mkv");
+
+            Mocker.GetMock<IMediaFileService>()
+                .Setup(service => service.GetRelativePathsByMovies(It.IsAny<IEnumerable<int>>()))
+                .Returns(new List<MovieFilePath>
+                {
+                    new MovieFilePath
+                    {
+                        MovieId = _heat.Id,
+                        RelativePath = "Nocturnal Animals (2016).mkv"
+                    }
+                });
+
+            Subject.SelectVideoFiles(_nocturnal, new List<string> { nocturnalFile }).Should().BeEmpty();
+        }
+
+        [Test]
         public void should_not_select_a_kept_original_in_a_shared_folder()
         {
             var nocturnalFile = Path.Combine(_root, "Nocturnal Animals (2016).mkv");

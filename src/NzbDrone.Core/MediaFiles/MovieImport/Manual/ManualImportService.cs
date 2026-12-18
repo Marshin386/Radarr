@@ -81,7 +81,23 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             var directoryInfo = new DirectoryInfo(movie.Path);
             var movieFiles = _mediaFileService.GetFilesByMovie(movieId);
 
-            var items = movieFiles.Select(movieFile => MapItem(movieFile, movie, directoryInfo.Name)).ToList();
+            // A converter can replace the file before this GET. The old row may still
+            // be in the database, and the file it names is already gone. Leave that
+            // row alone; deleting it here would be a side effect of a read.
+            var items = new List<ManualImportItem>();
+
+            foreach (var movieFile in movieFiles)
+            {
+                var path = Path.Combine(movie.Path, movieFile.RelativePath);
+
+                if (!_diskProvider.FileExists(path))
+                {
+                    _logger.Debug("Movie file is not on disk, omitting it from manual import without changing the database: {0}", path);
+                    continue;
+                }
+
+                items.Add(MapItem(movieFile, movie, directoryInfo.Name));
+            }
 
             var mediaFiles = _diskScanService.FilterPaths(movie.Path, _diskScanService.GetVideoFiles(movie.Path)).ToList();
             var unmappedFiles = MediaFileService.FilterExistingFiles(mediaFiles, movieFiles, movie);
